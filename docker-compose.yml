@@ -1,36 +1,70 @@
 services:
   vantix-api:
-    build: ./backend
+    build:
+      context: ./backend
+    image: vantix-api:prod
     container_name: vantix-api
     restart: unless-stopped
     env_file:
       - .env
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - /var/www/vantix-pos/uploads:/app/uploads
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/actuator/health || nc -z 127.0.0.1 8080 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 480M
+    networks:
+      - vantix_net
 
   vantix-storefront:
-    build: /var/www/vantix-storefront-web
+    build:
+      context: /var/www/vantix-storefront-web
+    image: vantix-storefront:prod
     container_name: vantix-storefront
     restart: unless-stopped
     env_file:
       - /var/www/vantix-storefront-web/.env.production
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
-      - vantix-api
+      vantix-api:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 220M
+    networks:
+      - vantix_net
 
   vantix-pos-web:
     image: nginx:alpine
     container_name: vantix-pos-web
     restart: unless-stopped
     ports:
-      - "8083:80"
+      - "127.0.0.1:8083:80"
     volumes:
       - /var/www/vantix-pos/dist:/usr/share/nginx/html:ro
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - vantix-api
+      vantix-api:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 48M
+    networks:
+      - vantix_net
+
+networks:
+  vantix_net:
+    driver: bridge
